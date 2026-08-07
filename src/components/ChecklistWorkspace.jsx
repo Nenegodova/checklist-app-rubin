@@ -229,6 +229,17 @@ export default function ChecklistWorkspace({
             </label>
             <div className="header-actions">
               <button
+                type="button"
+                className={`focus-control header-focus ${focusMode ? "is-on" : ""}`}
+                role="switch"
+                aria-checked={focusMode}
+                onClick={() => setFocusMode((value) => !value)}
+              >
+                <span>Режим фокуса</span>
+                <i aria-hidden="true" />
+              </button>
+
+              <button
                 className="icon-button has-tooltip"
                 data-testid="theme-toggle"
                 type="button"
@@ -241,6 +252,7 @@ export default function ChecklistWorkspace({
               >
                 {dark ? "☀" : "◐"}
               </button>
+
               <button
                 className="icon-button reset-button has-tooltip"
                 data-testid="full-reset"
@@ -335,18 +347,6 @@ export default function ChecklistWorkspace({
                 );
               })}
             </nav>
-            <section className="sidebar-filters" aria-label="Фильтры контента">
-              <h2>Что есть в материале</h2>
-              <FilterChips values={contentFilters} onToggle={toggleFilter} />
-              <div className="sidebar-filter-summary">
-                <output data-testid="desktop-hidden-by-filters">
-                  Скрыто: {hiddenByFilters}
-                </output>
-                <button type="button" onClick={enableAllFilters}>
-                  Включить все
-                </button>
-              </div>
-            </section>
             <button
               type="button"
               className="clear-button sidebar-clear-button"
@@ -362,25 +362,6 @@ export default function ChecklistWorkspace({
             >
               Следующий невыполненный →
             </button>
-            <div className="desktop-focus">
-              <button
-                type="button"
-                className={`focus-control ${focusMode ? "is-on" : ""}`}
-                role="switch"
-                aria-checked={focusMode}
-                onClick={() => setFocusMode((value) => !value)}
-              >
-                <span>
-                  <b>Режим фокуса</b>
-                  <small>
-                    {focusMode
-                      ? `вкл · скрыто ${completedHidden} готовых`
-                      : "выкл · показывать всё"}
-                  </small>
-                </span>
-                <i aria-hidden="true" />
-              </button>
-            </div>
           </aside>
 
           <main className="main-content">
@@ -389,13 +370,30 @@ export default function ChecklistWorkspace({
                 <span>Формат</span>
                 <strong>{PRESET_LABELS[preset]}</strong>
               </div>
+
               <div className="filters-heading">
-                <span>Контент</span>
+                <span>Что есть в материале</span>
+
                 <output data-testid="hidden-by-filters">
                   Скрыто фильтрами: {hiddenByFilters}
                 </output>
               </div>
-              <FilterChips values={contentFilters} onToggle={toggleFilter} />
+
+              <FilterChips
+                values={contentFilters}
+                onToggle={toggleFilter}
+              />
+
+              <div className="controls-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={enableAllFilters}
+                >
+                  Включить все
+                </button>
+              </div>
+
               <button
                 type="button"
                 className="clear-button mobile-clear-button"
@@ -403,6 +401,7 @@ export default function ChecklistWorkspace({
               >
                 Снять отметки
               </button>
+
               <button
                 type="button"
                 className="next-task-button mobile-next-task"
