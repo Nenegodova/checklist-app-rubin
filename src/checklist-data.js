@@ -575,3 +575,34 @@ export const getPresetData = (preset) => {
   if (preset === "default" && clone["Прочее"]) delete clone["Прочее"];
   return clone;
 };
+
+/* === Инициализация данных === */
+
+export function buildTasks(data) {
+  // Клонируем исходные данные, чтобы не мутировать глобальный объект DATA
+  const clone = JSON.parse(JSON.stringify(data));
+  
+  // Устанавливаем дефолтное значение done: false для всех задач
+  Object.keys(clone).forEach((category) => {
+    if (Array.isArray(clone[category])) {
+      clone[category].forEach((task) => {
+        if (task.done === undefined) {
+          task.done = false;
+        }
+      });
+    }
+  });
+  
+  return clone;
+}
+
+export function buildCollapsed(data) {
+  const collapsedState = {};
+  // Создаем объект состояний для категорий. По умолчанию false (раздел открыт).
+  Object.keys(data).forEach((category) => {
+    if (Array.isArray(data[category])) {
+      collapsedState[category] = false;
+    }
+  });
+  return collapsedState;
+}
