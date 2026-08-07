@@ -1,504 +1,166 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "./App.css";
-import {
-  DATA,
-  DATA_VERSION,
-  PRESET_LABELS,
-  buildContentFilters,
-  getPresetData,
-} from "./checklist-data";
-import {
-  buildCollapsed,
-  buildTasks,
-  getHiddenByFiltersCount,
-  getOverallProgress,
-  getRelevantTasks,
-  getVisibleTasks,
-} from "./lib/checklist-state";
-import { readStorageJSON } from "./lib/storage";
+import { useState, useCallback, useEffect, useMemo } from "react";
+import "./index.css";
+import { DATA, DATA_VERSION, buildTasks, buildCollapsed } from "./checklist-data";
 
 export default function App() {
   const [dark, setDark] = useState(() => {
-    try {
-      const saved = localStorage.getItem("dark");
-      if (saved !== null) return saved === "true";
-      return (
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      );
-    } catch {
-      return false;
-    }
+    const saved = localStorage.getItem("dark");
+    if (saved !== null) return saved === "true";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = (e) => {
-      if (localStorage.getItem("dark") === null) {
-        setDark(e.matches);
-      }
-    };
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-  const [preset, setPreset] = useState(
-    () => localStorage.getItem("preset") || "default",
-  );
-  const currentData = useMemo(() => getPresetData(preset), [preset]);
-  const [contentFilters, setContentFilters] = useState(
-    () => readStorageJSON("contentFilters") || buildContentFilters(),
-  );
-  const [focusMode, setFocusMode] = useState(false);
-  const [notes, setNotesState] = useState(
-    () => localStorage.getItem("notes") || "",
-  );
-  const [notesOpen, setNotesOpen] = useState(false);
-  const [saveStatus, setSaveStatus] = useState("saved");
-  const [toast, setToast] = useState(null);
-  const [undoState, setUndoState] = useState(null);
-  const [contextVersion, setContextVersion] = useState(0);
-  const [bgImage, setBgImage] = useState(() => {
-    try {
-      const saved = localStorage.getItem("bgImage");
-      return saved || "";
-    } catch {
-      return "";
-    }
+    document.documentElement.className = dark ? "dark" : "";
+    localStorage.setItem("dark", String(dark));
+  }, [dark]);
+
+  const [tasks, setTasks] = useState(() => {
+    const saved = JSON.parse(localStorage.getItem("checklist") || "null");
+    return saved || buildTasks(DATA);
   });
-  const notesFabRef = useRef(null);
-  const notesTextareaRef = useRef(null);
-  const notesPopoverRef = useRef(null);
-  const saveTimerRef = useRef(null);
 
-  const markSaving = useCallback(() => {
-    window.clearTimeout(saveTimerRef.current);
-    setSaveStatus("saving");
+  const [collapsed, setCollapsed] = useState(() => {
+    const saved = JSON.parse(localStorage.getItem("collapsed") || "null");
+    return saved || buildCollapsed(DATA);
+  });
+
+  const [bgImage, setBgImage] = useState(() => {
+    return localStorage.getItem("bgImage") || "";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("checklist", JSON.stringify(tasks));
+    localStorage.setItem("collapsed", JSON.stringify(collapsed));
+  }, [tasks, collapsed]);
+
+  const toggle = useCallback((cat, index) => {
+    setTasks((prev) => {
+      const updated = { ...prev };
+      updated[cat] = [...prev[cat]];
+      updated[cat][index] = { ...updated[cat][index], done: !updated[cat][index].done };
+      return updated;
+    });
   }, []);
 
-  const scheduleSaved = useCallback(() => {
-    window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => setSaveStatus("saved"), 420);
+  const toggleCollapse = useCallback((cat) => {
+    setCollapsed((prev) => ({ ...prev, [cat]: !prev[cat] }));
   }, []);
-
-  const reportSaveError = useCallback(() => {
-    window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => setSaveStatus("error"), 0);
-  }, []);
-
-  const updateDark = useCallback(
-    (updater) => {
-      markSaving();
-      setDark(updater);
-    },
-    [markSaving],
-  );
-
-  const setNotes = useCallback(
-    (updater) => {
-      markSaving();
-      setNotesState((value) =>
-        typeof updater === "function" ? updater(value) : updater,
-      );
-    },
-    [markSaving],
-  );
 
   const handleBgFile = useCallback((e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const url = event.target?.result;
-      if (typeof url === "string") {
-        setBgImage(url);
-        localStorage.setItem("bgImage", url);
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result;
+      if (typeof dataUrl === "string") {
+        setBgImage(dataUrl);
+        localStorage.setItem("bgImage", dataUrl);
       }
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   }, []);
 
-  useEffect(() => {
-    document.documentElement.className = dark ? "dark" : "";
-    try {
-      const currentValue = localStorage.getItem("dark");
-      if (currentValue !== String(dark))
-        localStorage.setItem("dark", String(dark));
-      scheduleSaved();
-    } catch {
-      reportSaveError();
-    }
-  }, [dark, reportSaveError, scheduleSaved]);
-  useEffect(() => {
-    // Убираем старый код bgImage из localStorage, теперь храним по-новому
-  }, [reportSaveError]);
-  useEffect(() => {
-    if (!notesOpen) return undefined;
-    notesTextareaRef.current?.focus();
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setNotesOpen(false);
-    };
-    const closeOnOutsideClick = (event) => {
-      if (
-        !notesPopoverRef.current?.contains(event.target) &&
-        !notesFabRef.current?.contains(event.target)
-      )
-        setNotesOpen(false);
-    };
-    document.addEventListener("keydown", closeOnEscape);
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => {
-      document.removeEventListener("keydown", closeOnEscape);
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-    };
-  }, [notesOpen]);
-  useEffect(() => {
-    if (!notesOpen) notesFabRef.current?.focus();
-  }, [notesOpen]);
-  const [tasks, setTasks] = useState(() => {
-    const savedVersion = localStorage.getItem("version");
-    const saved = readStorageJSON("checklist");
-    // The data version invalidates saved tasks whenever checklist content changes.
-    if (savedVersion !== DATA_VERSION) {
-      localStorage.removeItem("checklist");
-      localStorage.removeItem("collapsed");
-      localStorage.setItem("version", DATA_VERSION);
-      return buildTasks(currentData);
-    }
-    return saved || buildTasks(currentData);
-  });
-  const [collapsed, setCollapsed] = useState(
-    () => readStorageJSON("collapsed") || buildCollapsed(currentData),
-  );
-  useEffect(() => {
-    try {
-      localStorage.setItem("preset", preset);
-      localStorage.setItem("contentFilters", JSON.stringify(contentFilters));
-      localStorage.setItem("checklist", JSON.stringify(tasks));
-      localStorage.setItem("collapsed", JSON.stringify(collapsed));
-      localStorage.setItem("notes", notes);
-      localStorage.setItem("version", DATA_VERSION);
-      scheduleSaved();
-    } catch {
-      reportSaveError();
-    }
-  }, [
-    collapsed,
-    contentFilters,
-    notes,
-    preset,
-    reportSaveError,
-    scheduleSaved,
-    tasks,
-  ]);
+  const clearBg = useCallback(() => {
+    setBgImage("");
+    localStorage.removeItem("bgImage");
+  }, []);
 
-  useEffect(() => () => window.clearTimeout(saveTimerRef.current), []);
+  const allTasks = Object.values(tasks).flat();
+  const doneTasks = allTasks.filter((t) => t.done).length;
+  const totalTasks = allTasks.length;
+  const percent = totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100);
 
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timeout = window.setTimeout(
-      () => setToast(null),
-      toast.canUndo ? 8000 : 4200,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
-
-  const toggle = useCallback(
-    (cat, index) => {
-      markSaving();
-      setTasks((prev) => {
-        const updated = prev[cat].map((t, i) =>
-          i === index ? { ...t, done: !t.done } : t,
-        );
-        return { ...prev, [cat]: updated };
-      });
-    },
-    [markSaving],
-  );
-
-  const toggleFilter = useCallback(
-    (key) => {
-      markSaving();
-      setContentFilters((value) => ({ ...value, [key]: !value[key] }));
-    },
-    [markSaving],
-  );
-
-  const enableAllFilters = useCallback(() => {
-    markSaving();
-    setContentFilters(buildContentFilters());
-  }, [markSaving]);
-
-  const switchPreset = useCallback(
-    (nextPreset) => {
-      const nextData = getPresetData(nextPreset);
-      markSaving();
-      setPreset(nextPreset);
-      setTasks(buildTasks(nextData));
-      setCollapsed(buildCollapsed(nextData));
-      setFocusMode(false);
-      setContextVersion((value) => value + 1);
-      setToast({
-        message: `Формат «${PRESET_LABELS[nextPreset]}» выбран`,
-        canUndo: false,
-      });
-    },
-    [markSaving],
-  );
-
-  const resetFiltersAndCheckboxes = useCallback(() => {
-    markSaving();
-    setUndoState({ tasks, contentFilters });
-    setContentFilters(buildContentFilters());
-    setTasks(buildTasks(currentData));
-    setToast({ message: "Отметки сняты, фильтры включены", canUndo: true });
-  }, [contentFilters, currentData, markSaving, tasks]);
-
-  const undoClear = useCallback(() => {
-    if (!undoState) return;
-    markSaving();
-    setTasks(undoState.tasks);
-    setContentFilters(undoState.contentFilters);
-    setUndoState(null);
-    setToast({ message: "Отметки и фильтры восстановлены", canUndo: false });
-  }, [markSaving, undoState]);
-
-  const hardReset = useCallback(() => {
-    markSaving();
-    setPreset("default");
-    setContentFilters(buildContentFilters());
-    setNotesState("");
-    setFocusMode(false);
-    setTasks(buildTasks(DATA));
-    setCollapsed(buildCollapsed(DATA));
-    setUndoState(null);
-    setContextVersion((value) => value + 1);
-    setToast({ message: "Чек-лист сброшен, тема сохранена", canUndo: false });
-  }, [markSaving]);
-
-  const toggleCollapse = useCallback(
-    (cat) => {
-      markSaving();
-      setCollapsed((prev) => ({ ...prev, [cat]: !prev[cat] }));
-    },
-    [markSaving],
-  );
-
-  const dismissToast = useCallback(() => setToast(null), []);
-  const relevantTasks = useMemo(
-    () => getRelevantTasks(tasks, contentFilters),
-    [tasks, contentFilters],
-  );
-  const visibleTasks = useMemo(
-    () => getVisibleTasks(relevantTasks, focusMode),
-    [relevantTasks, focusMode],
-  );
-  const hiddenByFilters = getHiddenByFiltersCount(tasks, relevantTasks);
-  const {
-    done: doneTasks,
-    total: totalTasks,
-    percent,
-  } = getOverallProgress(relevantTasks);
-
-  // Базовый стиль для фона
-  const bgStyle = bgImage
-    ? {
+  return (
+    <div className={`app-container${dark ? " dark" : ""}`}
+      style={bgImage ? {
         backgroundImage: `url(${bgImage})`,
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundAttachment: "fixed",
-      }
-    : {};
+      } : {}}>
 
-  return (
-    <div className={`app-container ${dark ? "dark" : ""}`} style={bgStyle}>
-      <div className="main-wrapper">
-        {/* Шапка */}
-        <div className="header-row">
-          <div className="header-title">
-            <h1>Чек-лист</h1>
-            <div className="header-progress">
-              Готово {doneTasks} из {totalTasks} · {percent}%
-            </div>
-          </div>
-          <div className="header-controls">
-            <div className="controls-row">
-              {/* Переключатель темы */}
-              <button className="btn" onClick={() => updateDark((v) => !v)}>
-                {dark ? "☀️ Светлая" : "🌙 Тёмная"}
-              </button>
-              
-              {/* Загрузка фона */}
-              <button className="btn" onClick={() => document.getElementById("bg-file-input").click()}>
-                🖼️ Загрузить фон
-              </button>
-              <input
-                id="bg-file-input"
-                type="file"
-                accept="image/*"
-                style={{ display: "none" }}
-                onChange={handleBgFile}
-              />
-              
-              {/* Сброс фона */}
-              {bgImage && (
-                <button className="btn" onClick={() => {
-                  setBgImage("");
-                  localStorage.removeItem("bgImage");
-                }}>
-                  ✖️ Убрать фон
-                </button>
-              )}
-              
-              {/* Выбор пресета */}
-              <div className="select-wrapper">
-                <select
-                  className="select-input"
-                  value={preset}
-                  onChange={(e) => switchPreset(e.target.value)}
-                >
-                  {Object.entries(PRESET_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <span className="select-chevron">▼</span>
-              </div>
-              
-              {/* Сброс */}
-              <button className="btn btn-reset" onClick={resetFiltersAndCheckboxes}>
-                Сбросить отметки
-              </button>
-              
-              {/* Hard Reset */}
-              <button className="btn" style={{ color: "red" }} onClick={hardReset}>
-                Полный сброс
-              </button>
-            </div>
-            
-            {/* Фильтры контента */}
-            <div className="filters-row">
-              <div className="filters-label">Контент</div>
-              <div className="filters-chips">
-                {Object.entries(contentFilters).map(([key, value]) => (
-                  <button
-                    key={key}
-                    className={`btn filter-chip ${value ? "active" : ""}`}
-                    onClick={() => toggleFilter(key)}
-                  >
-                    {key}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* Шапка */}
+      <div style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 24,
+        flexWrap: "wrap",
+        gap: 12,
+      }}>
+        <div>
+          <h1 style={{ margin: 0, color: dark ? "#fff" : "#111" }}>
+            Чек-лист
+          </h1>
+          <div style={{ color: dark ? "#aaa" : "#555", fontSize: 13 }}>
+            {doneTasks} / {totalTasks} · {percent}%
           </div>
         </div>
-
-        {/* Список категорий */}
-        {Object.keys(visibleTasks).map((cat) => (
-          <div key={cat} className="category-wrapper">
-            <div className="category-header" onClick={() => toggleCollapse(cat)}>
-              <span>{collapsed[cat] ? "▶" : "▼"}</span>
-              <span>{cat}</span>
-              <span className="category-badge">
-                {visibleTasks[cat].filter((t) => t.done).length}/{visibleTasks[cat].length}
-              </span>
-              {hiddenByFilters > 0 && (
-                <span className="category-badge" style={{ backgroundColor: "var(--accent-yellow)" }}>
-                  +{hiddenByFilters}
-                </span>
-              )}
-            </div>
-            {!collapsed[cat] && (
-              <div className="tasks-list">
-                {visibleTasks[cat].map((task, i) => (
-                  <div
-                    key={`${task.id}-${i}`}
-                    className={`task-card ${task.done ? "task-done" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="task-checkbox"
-                      checked={task.done}
-                      onChange={() => toggle(cat, tasks[cat].indexOf(task))}
-                    />
-                    <div className="task-content">
-                      <div className="task-text">{renderText(task.text)}</div>
-                      {task.links && task.links.length > 0 && (
-                        <div className="task-links">
-                          {task.links.map((link, li) => (
-                            <a
-                              key={li}
-                              href={link.url}
-                              className="task-link"
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {link.label}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="btn" onClick={() => setDark((v) => !v)}>
+            {dark ? "☀️" : "🌙"}
+          </button>
+          <button className="btn" onClick={() => document.getElementById("bg-input").click()}>
+            🖼️ Фон
+          </button>
+          <input
+            id="bg-input"
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleBgFile}
+          />
+          {bgImage && (
+            <button className="btn" onClick={clearBg}>
+              ✖️ Убрать
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Кнопка заметок */}
-      <div className="notes-fab-wrapper">
-        {notesOpen && (
-          <div className="notes-window" ref={notesPopoverRef}>
-            <div className="notes-content">
-              <div className="notes-title">📝 Заметки</div>
-              <div className="notes-actions">
-                <button className="notes-btn" onClick={() => setNotes((prev) => prev.trim() ? prev : "Вопросы к редакции:\n—\nПоставить блокер:\n—\nПравки для фотореда/дизайнера:\n—")}>
-                  Шаблон
-                </button>
-                <button className="notes-btn notes-btn-clear" onClick={() => setNotes("")}>
-                  Очистить
-                </button>
-              </div>
-              <textarea
-                ref={notesTextareaRef}
-                className="notes-textarea"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Заметки по ходу проверки..."
-              />
-            </div>
+      {/* Категории */}
+      {Object.keys(tasks).map((cat) => (
+        <div key={cat} style={{ marginBottom: 16 }}>
+          <div
+            className="category-header"
+            onClick={() => toggleCollapse(cat)}
+          >
+            <span>{collapsed[cat] ? "▶" : "▼"}</span>
+            <span>{cat}</span>
+            <span style={{
+              fontSize: 12,
+              padding: "2px 8px",
+              borderRadius: 999,
+              background: dark ? "rgba(255,255,255,0.1)" : "#e5e7eb",
+              minWidth: 36,
+              textAlign: "center",
+            }}>
+              {tasks[cat].filter((t) => t.done).length}/{tasks[cat].length}
+            </span>
           </div>
-        )}
-        <button
-          ref={notesFabRef}
-          className="notes-fab"
-          onClick={() => setNotesOpen((v) => !v)}
-        >
-          {notesOpen ? "✕" : "📝"}
-        </button>
-      </div>
+          {!collapsed[cat] && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {tasks[cat].map((task, i) => (
+                <label key={`${cat}-${i}`} className="task-card">
+                  <input
+                    type="checkbox"
+                    checked={task.done}
+                    onChange={() => toggle(cat, i)}
+                    style={{ marginTop: 2, cursor: "pointer" }}
+                  />
+                  <span className="task-text" style={task.done ? {
+                    textDecoration: "line-through",
+                    opacity: 0.6,
+                  } : {}}>
+                    {task.text}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
-}
-
-function renderText(text) {
-  if (!text) return null;
-  const parts = text.split(/(\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("*") && part.endsWith("*")) {
-      return <strong key={i}>{part.slice(1, -1)}</strong>;
-    }
-    const match = part.match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
-    if (match) {
-      return (
-        <a key={i} href={match[2]} target="_blank" rel="noreferrer" className="text-link">
-          {match[1]}
-        </a>
-      );
-    }
-    return <span key={i}>{part}</span>;
-  });
 }
