@@ -223,7 +223,7 @@ export default function ChecklistWorkspace({
                 ))}
               </select>
             </label>
-
+            
             {/* 1. Режим фокуса  2. Тема  3. Reset */}
             <div className="header-actions">
               <button
