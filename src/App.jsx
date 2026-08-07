@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import ChecklistWorkspace from "./components/ChecklistWorkspace";
 import {
   DATA,
   DATA_VERSION,
@@ -58,6 +57,14 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [undoState, setUndoState] = useState(null);
   const [contextVersion, setContextVersion] = useState(0);
+  const [bgImage, setBgImage] = useState(() => {
+    try {
+      const saved = localStorage.getItem("bgImage");
+      return saved || "";
+    } catch {
+      return "";
+    }
+  });
   const notesFabRef = useRef(null);
   const notesTextareaRef = useRef(null);
   const notesPopoverRef = useRef(null);
@@ -96,6 +103,20 @@ export default function App() {
     [markSaving],
   );
 
+  const handleBgFile = useCallback((e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const url = event.target?.result;
+      if (typeof url === "string") {
+        setBgImage(url);
+        localStorage.setItem("bgImage", url);
+      }
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
   useEffect(() => {
     document.documentElement.className = dark ? "dark" : "";
     try {
@@ -108,11 +129,7 @@ export default function App() {
     }
   }, [dark, reportSaveError, scheduleSaved]);
   useEffect(() => {
-    try {
-      localStorage.removeItem("bgImage");
-    } catch {
-      reportSaveError();
-    }
+    // Убираем старый код bgImage из localStorage, теперь храним по-новому
   }, [reportSaveError]);
   useEffect(() => {
     if (!notesOpen) return undefined;
@@ -281,39 +298,207 @@ export default function App() {
     total: totalTasks,
     percent,
   } = getOverallProgress(relevantTasks);
+
+  // Базовый стиль для фона
+  const bgStyle = bgImage
+    ? {
+        backgroundImage: `url(${bgImage})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
+      }
+    : {};
+
   return (
-    <ChecklistWorkspace
-      dark={dark}
-      setDark={updateDark}
-      preset={preset}
-      switchPreset={switchPreset}
-      tasks={tasks}
-      collapsed={collapsed}
-      toggleCollapse={toggleCollapse}
-      toggle={toggle}
-      contentFilters={contentFilters}
-      toggleFilter={toggleFilter}
-      enableAllFilters={enableAllFilters}
-      focusMode={focusMode}
-      setFocusMode={setFocusMode}
-      relevantTasks={relevantTasks}
-      visibleTasks={visibleTasks}
-      hiddenByFilters={hiddenByFilters}
-      progress={{ done: doneTasks, total: totalTasks, percent }}
-      resetFiltersAndCheckboxes={resetFiltersAndCheckboxes}
-      hardReset={hardReset}
-      notes={notes}
-      setNotes={setNotes}
-      notesOpen={notesOpen}
-      setNotesOpen={setNotesOpen}
-      notesFabRef={notesFabRef}
-      notesPopoverRef={notesPopoverRef}
-      notesTextareaRef={notesTextareaRef}
-      saveStatus={saveStatus}
-      toast={toast}
-      dismissToast={dismissToast}
-      undoClear={undoClear}
-      contextVersion={contextVersion}
-    />
+    <div className={`app-container ${dark ? "dark" : ""}`} style={bgStyle}>
+      <div className="main-wrapper">
+        {/* Шапка */}
+        <div className="header-row">
+          <div className="header-title">
+            <h1>Чек-лист</h1>
+            <div className="header-progress">
+              Готово {doneTasks} из {totalTasks} · {percent}%
+            </div>
+          </div>
+          <div className="header-controls">
+            <div className="controls-row">
+              {/* Переключатель темы */}
+              <button className="btn" onClick={() => updateDark((v) => !v)}>
+                {dark ? "☀️ Светлая" : "🌙 Тёмная"}
+              </button>
+              
+              {/* Загрузка фона */}
+              <button className="btn" onClick={() => document.getElementById("bg-file-input").click()}>
+                🖼️ Загрузить фон
+              </button>
+              <input
+                id="bg-file-input"
+                type="file"
+                accept="image/*"
+                style={{ display: "none" }}
+                onChange={handleBgFile}
+              />
+              
+              {/* Сброс фона */}
+              {bgImage && (
+                <button className="btn" onClick={() => {
+                  setBgImage("");
+                  localStorage.removeItem("bgImage");
+                }}>
+                  ✖️ Убрать фон
+                </button>
+              )}
+              
+              {/* Выбор пресета */}
+              <div className="select-wrapper">
+                <select
+                  className="select-input"
+                  value={preset}
+                  onChange={(e) => switchPreset(e.target.value)}
+                >
+                  {Object.entries(PRESET_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <span className="select-chevron">▼</span>
+              </div>
+              
+              {/* Сброс */}
+              <button className="btn btn-reset" onClick={resetFiltersAndCheckboxes}>
+                Сбросить отметки
+              </button>
+              
+              {/* Hard Reset */}
+              <button className="btn" style={{ color: "red" }} onClick={hardReset}>
+                Полный сброс
+              </button>
+            </div>
+            
+            {/* Фильтры контента */}
+            <div className="filters-row">
+              <div className="filters-label">Контент</div>
+              <div className="filters-chips">
+                {Object.entries(contentFilters).map(([key, value]) => (
+                  <button
+                    key={key}
+                    className={`btn filter-chip ${value ? "active" : ""}`}
+                    onClick={() => toggleFilter(key)}
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Список категорий */}
+        {Object.keys(visibleTasks).map((cat) => (
+          <div key={cat} className="category-wrapper">
+            <div className="category-header" onClick={() => toggleCollapse(cat)}>
+              <span>{collapsed[cat] ? "▶" : "▼"}</span>
+              <span>{cat}</span>
+              <span className="category-badge">
+                {visibleTasks[cat].filter((t) => t.done).length}/{visibleTasks[cat].length}
+              </span>
+              {hiddenByFilters > 0 && (
+                <span className="category-badge" style={{ backgroundColor: "var(--accent-yellow)" }}>
+                  +{hiddenByFilters}
+                </span>
+              )}
+            </div>
+            {!collapsed[cat] && (
+              <div className="tasks-list">
+                {visibleTasks[cat].map((task, i) => (
+                  <div
+                    key={`${task.id}-${i}`}
+                    className={`task-card ${task.done ? "task-done" : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="task-checkbox"
+                      checked={task.done}
+                      onChange={() => toggle(cat, tasks[cat].indexOf(task))}
+                    />
+                    <div className="task-content">
+                      <div className="task-text">{renderText(task.text)}</div>
+                      {task.links && task.links.length > 0 && (
+                        <div className="task-links">
+                          {task.links.map((link, li) => (
+                            <a
+                              key={li}
+                              href={link.url}
+                              className="task-link"
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {link.label}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Кнопка заметок */}
+      <div className="notes-fab-wrapper">
+        {notesOpen && (
+          <div className="notes-window" ref={notesPopoverRef}>
+            <div className="notes-content">
+              <div className="notes-title">📝 Заметки</div>
+              <div className="notes-actions">
+                <button className="notes-btn" onClick={() => setNotes((prev) => prev.trim() ? prev : "Вопросы к редакции:\n—\nПоставить блокер:\n—\nПравки для фотореда/дизайнера:\n—")}>
+                  Шаблон
+                </button>
+                <button className="notes-btn notes-btn-clear" onClick={() => setNotes("")}>
+                  Очистить
+                </button>
+              </div>
+              <textarea
+                ref={notesTextareaRef}
+                className="notes-textarea"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Заметки по ходу проверки..."
+              />
+            </div>
+          </div>
+        )}
+        <button
+          ref={notesFabRef}
+          className="notes-fab"
+          onClick={() => setNotesOpen((v) => !v)}
+        >
+          {notesOpen ? "✕" : "📝"}
+        </button>
+      </div>
+    </div>
   );
+}
+
+function renderText(text) {
+  if (!text) return null;
+  const parts = text.split(/(\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return <strong key={i}>{part.slice(1, -1)}</strong>;
+    }
+    const match = part.match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
+    if (match) {
+      return (
+        <a key={i} href={match[2]} target="_blank" rel="noreferrer" className="text-link">
+          {match[1]}
+        </a>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
