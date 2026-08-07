@@ -53,9 +53,6 @@ export default function ChecklistWorkspace({
   const currentActiveCategory = categories.includes(activeCategory)
     ? activeCategory
     : categories[0];
-  const completedHidden = Object.values(relevantTasks)
-    .flat()
-    .filter((task) => task.done).length;
   const saveLabel =
     saveStatus === "saving"
       ? "Сохраняю…"
@@ -64,7 +61,7 @@ export default function ChecklistWorkspace({
         : "Сохранено";
 
   useEffect(() => {
-    const categories = Object.keys(tasks);
+    const cats = Object.keys(tasks);
     if (typeof IntersectionObserver === "undefined") return undefined;
 
     const observer = new IntersectionObserver(
@@ -83,7 +80,7 @@ export default function ChecklistWorkspace({
       { rootMargin: "-15% 0px -70% 0px", threshold: 0 },
     );
 
-    categories.forEach((category) => {
+    cats.forEach((category) => {
       const section = document.getElementById(`category-${category}`);
       if (section) observer.observe(section);
     });
@@ -162,7 +159,6 @@ export default function ChecklistWorkspace({
     scrollingTargetRef.current = category;
     setActiveCategory(category);
     if (collapsed[category]) toggleCollapse(category);
-    // Expanding a collapsed section takes one render; the second frame waits until its checkbox exists.
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
         const checkbox = document.getElementById(`${category}-${index}`);
@@ -227,6 +223,8 @@ export default function ChecklistWorkspace({
                 ))}
               </select>
             </label>
+
+            {/* 1. Режим фокуса  2. Тема  3. Reset */}
             <div className="header-actions">
               <button
                 type="button"
@@ -243,9 +241,7 @@ export default function ChecklistWorkspace({
                 className="icon-button has-tooltip"
                 data-testid="theme-toggle"
                 type="button"
-                aria-label={
-                  dark ? "Включить светлую тему" : "Включить тёмную тему"
-                }
+                aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}
                 aria-pressed={dark}
                 data-tooltip={dark ? "Светлая тема" : "Тёмная тема"}
                 onClick={() => setDark((value) => !value)}
@@ -279,9 +275,7 @@ export default function ChecklistWorkspace({
                   key={category}
                   type="button"
                   className={category === currentActiveCategory ? "active" : ""}
-                  aria-current={
-                    category === currentActiveCategory ? "true" : undefined
-                  }
+                  aria-current={category === currentActiveCategory ? "true" : undefined}
                   onClick={() => scrollToCategory(category)}
                 >
                   {category}{" "}
@@ -304,25 +298,15 @@ export default function ChecklistWorkspace({
 
         <div className="workspace">
           <aside className="sidebar">
-            <section
-              className="sidebar-progress"
-              aria-label={`Прогресс в боковой панели: ${progress.done} из ${progress.total}`}
-            >
+            <section className="sidebar-progress" aria-label={`Прогресс в боковой панели: ${progress.done} из ${progress.total}`}>
               <div className="sidebar-progress-heading">
-                <span className="progress-number">
-                  {progress.done}
-                  <small>/ {progress.total}</small>
-                </span>
+                <span className="progress-number">{progress.done}<small>/ {progress.total}</small></span>
                 <span className="progress-percent">{progress.percent}%</span>
               </div>
               <div className="progress-track">
                 <span style={{ width: `${progress.percent}%` }} />
               </div>
-              <small
-                className={`autosave-label save-status ${saveStatus === "error" ? "is-error" : ""}`}
-              >
-                {saveLabel}
-              </small>
+              <small className={`autosave-label save-status ${saveStatus === "error" ? "is-error" : ""}`}>{saveLabel}</small>
             </section>
             <nav className="section-nav" aria-label="Разделы чек-листа">
               {Object.keys(tasks).map((category) => {
@@ -331,85 +315,37 @@ export default function ChecklistWorkspace({
                   <button
                     key={category}
                     type="button"
-                    className={
-                      category === currentActiveCategory ? "active" : ""
-                    }
-                    aria-current={
-                      category === currentActiveCategory ? "true" : undefined
-                    }
+                    className={category === currentActiveCategory ? "active" : ""}
+                    aria-current={category === currentActiveCategory ? "true" : undefined}
                     onClick={() => scrollToCategory(category)}
                   >
                     <span>{category}</span>
-                    <small>
-                      {item.done}/{item.total}
-                    </small>
+                    <small>{item.done}/{item.total}</small>
                   </button>
                 );
               })}
             </nav>
-            <button
-              type="button"
-              className="clear-button sidebar-clear-button"
-              onClick={resetFiltersAndCheckboxes}
-            >
+            <button type="button" className="clear-button sidebar-clear-button" onClick={resetFiltersAndCheckboxes}>
               Снять отметки
             </button>
-            <button
-              type="button"
-              className="next-task-button sidebar-next-task"
-              disabled={!hasIncompleteTasks}
-              onClick={goToNextIncomplete}
-            >
+            <button type="button" className="next-task-button sidebar-next-task" disabled={!hasIncompleteTasks} onClick={goToNextIncomplete}>
               Следующий невыполненный →
             </button>
           </aside>
 
           <main className="main-content">
-            <section className="controls" aria-label="Настройки списка">
-              <div className="format-heading">
-                <span>Формат</span>
-                <strong>{PRESET_LABELS[preset]}</strong>
-              </div>
-
+            {/* Блок фильтров перенесен сюда */}
+            <section className="filters-top-bar">
               <div className="filters-heading">
                 <span>Что есть в материале</span>
-
-                <output data-testid="hidden-by-filters">
-                  Скрыто фильтрами: {hiddenByFilters}
-                </output>
+                <output data-testid="hidden-by-filters">Скрыто фильтрами: {hiddenByFilters}</output>
               </div>
-
-              <FilterChips
-                values={contentFilters}
-                onToggle={toggleFilter}
-              />
-
+              <FilterChips values={contentFilters} onToggle={toggleFilter} />
               <div className="controls-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={enableAllFilters}
-                >
+                <button type="button" className="secondary-button" onClick={enableAllFilters}>
                   Включить все
                 </button>
               </div>
-
-              <button
-                type="button"
-                className="clear-button mobile-clear-button"
-                onClick={resetFiltersAndCheckboxes}
-              >
-                Снять отметки
-              </button>
-
-              <button
-                type="button"
-                className="next-task-button mobile-next-task"
-                disabled={!hasIncompleteTasks}
-                onClick={goToNextIncomplete}
-              >
-                Следующий невыполненный →
-              </button>
             </section>
 
             <div className="task-sections">
@@ -435,25 +371,8 @@ export default function ChecklistWorkspace({
         </div>
       </div>
 
-      <div className="focus-dock">
-        <button
-          type="button"
-          className={`focus-control ${focusMode ? "is-on" : ""}`}
-          role="switch"
-          aria-checked={focusMode}
-          onClick={() => setFocusMode((value) => !value)}
-        >
-          <span>
-            <b>Фокус</b>
-            <small>
-              {focusMode
-                ? `скрыто ${completedHidden} готовых`
-                : "показывать всё"}
-            </small>
-          </span>
-          <i aria-hidden="true" />
-        </button>
-      </div>
+      {/* Блок focus-dock удалён, так как переключатель перенесён в шапку */}
+
       <NotesPopover
         notes={notes}
         onChange={setNotes}
@@ -469,29 +388,15 @@ export default function ChecklistWorkspace({
         <div className="toast" role="status">
           <span>{toast.message}</span>
           {toast.canUndo && (
-            <button type="button" onClick={undoClear}>
-              Вернуть
-            </button>
+            <button type="button" onClick={undoClear}>Вернуть</button>
           )}
-          <button
-            className="toast-close"
-            type="button"
-            aria-label="Закрыть уведомление"
-            onClick={dismissToast}
-          >
-            ×
-          </button>
+          <button className="toast-close" type="button" aria-label="Закрыть уведомление" onClick={dismissToast}>×</button>
         </div>
       )}
       <div className="sr-only" aria-live="polite">
-        Прогресс: {progress.done} из {progress.total}. Скрыто фильтрами:{" "}
-        {hiddenByFilters}. {saveLabel}.
+        Прогресс: {progress.done} из {progress.total}. Скрыто фильтрами: {hiddenByFilters}. {saveLabel}.
       </div>
-      <ConfirmationDialog
-        action={pendingAction}
-        onCancel={cancelPendingAction}
-        onConfirm={confirmPendingAction}
-      />
+      <ConfirmationDialog action={pendingAction} onCancel={cancelPendingAction} onConfirm={confirmPendingAction} />
     </div>
   );
 }

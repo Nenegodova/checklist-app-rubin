@@ -382,6 +382,136 @@ body {
   justify-content: center;
 }
 
+/* === Новая структура шапки и фильтрации === */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.focus-control {
+  height: 34px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+}
+
+.focus-control.is-on {
+  background: var(--accent-yellow);
+  color: var(--accent-yellow-text);
+  border-color: var(--accent-yellow);
+  font-weight: 600;
+}
+
+.icon-button {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.icon-button:hover {
+  background: var(--border);
+}
+
+.reset-button svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+/* === Верхний блок фильтров (под шапкой) === */
+.filters-top-bar {
+  padding: 20px 0;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filters-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--title);
+}
+
+.filters-heading output {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.controls-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.secondary-button {
+  height: 34px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.secondary-button:hover {
+  background: var(--border);
+}
+
+/* === Адаптивность (обновленная) === */
+@media (max-width: 900px) {
+
+  .header-row,
+  .controls-row,
+  .filters-chips {
+    justify-content: center;
+  }
+
+  .filters-row {
+    align-items: center;
+  }
+
+  /* На мобильных фильтры растягиваются на всю ширину */
+  .filters-top-bar {
+    padding: 16px 0;
+    align-items: center;
+  }
+
+  .filters-heading {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
 /* === Адаптивность === */
 @media (max-width: 900px) {
 
